@@ -1,0 +1,14 @@
+{
+  "name": "certichain-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tests automatisés du contrat CertiChain (solc 0.8.24, réglages par défaut de Remix, nœud Hardhat local chainId 312)",
+  "scripts": {
+    "test": "node run-tests.js"
+  },
+  "devDependencies": {
+    "ethers": "6.13.4",
+    "hardhat": "^2.30.0",
+    "solc": "0.8.24"
+  }
+}

@@ -1,0 +1,1283 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CertiChain — Diplômes numériques sur blockchain</title>
+
+<!-- Bibliothèques : copies locales (dossier lib/), repli automatique sur le CDN jsDelivr -->
+<script src="lib/ethers.umd.min.js"></script>
+<script>window.ethers || document.write('<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"><\/script>')</script>
+<script src="lib/jspdf.umd.min.js"></script>
+<script>window.jspdf || document.write('<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"><\/script>')</script>
+<script src="lib/qrcode.min.js"></script>
+<script>window.QRCode || document.write('<script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js"><\/script>')</script>
+<!-- Registre officiel de l'établissement (adresse du contrat), à renseigner après le déploiement -->
+<script src="config.js"></script>
+<!-- Contrat compilé (généré par demo/server.js), utilisé par le bouton « Déployer » -->
+<script src="contrat.js"></script>
+
+<style>
+:root{
+  --bg:#f5f6f8;
+  --surface:#ffffff;
+  --line:#e2e5ea;
+  --ink:#141821;
+  --ink-2:#596072;
+  --ink-3:#8b93a5;
+  --accent:#1f3a8a;
+  --accent-soft:#eef2ff;
+  --ok:#0f7b52;
+  --ok-soft:#e6f5ee;
+  --warn:#9a6700;
+  --warn-soft:#fdf5e3;
+  --bad:#a8231f;
+  --bad-soft:#fdeceb;
+  --radius:10px;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  background:var(--bg); color:var(--ink);
+  font-size:15px; line-height:1.55;
+}
+header{
+  background:var(--surface); border-bottom:1px solid var(--line);
+  padding:14px 24px; display:flex; align-items:center; gap:16px;
+  flex-wrap:wrap; position:sticky; top:0; z-index:20;
+}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;letter-spacing:-.2px}
+.brand .seal{
+  width:30px;height:30px;border-radius:50%;
+  background:var(--accent);color:#fff;display:grid;place-items:center;
+  font-size:14px;font-weight:700;
+}
+.brand small{display:block;font-weight:400;font-size:11.5px;color:var(--ink-3);letter-spacing:0}
+.spacer{flex:1}
+.net{
+  font-size:12px;color:var(--ink-2);background:var(--bg);
+  border:1px solid var(--line);border-radius:999px;padding:4px 11px;
+  display:flex;align-items:center;gap:6px;
+}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ink-3)}
+.dot.on{background:var(--ok)}
+.dot.off{background:var(--bad)}
+
+nav{
+  background:var(--surface);border-bottom:1px solid var(--line);
+  padding:0 24px;display:flex;gap:2px;overflow-x:auto;
+}
+nav button{
+  background:none;border:0;border-bottom:2px solid transparent;
+  padding:11px 15px;font-size:14px;color:var(--ink-2);cursor:pointer;
+  font-family:inherit;white-space:nowrap;
+}
+nav button:hover{color:var(--ink)}
+nav button.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+
+main{max-width:1060px;margin:0 auto;padding:26px 24px 70px}
+.panel{display:none}
+.panel.active{display:block}
+
+h2{font-size:20px;margin:0 0 4px;letter-spacing:-.3px}
+h3{font-size:14px;margin:0 0 12px;text-transform:uppercase;letter-spacing:.6px;color:var(--ink-3)}
+.sub{color:var(--ink-2);margin:0 0 20px;font-size:14px}
+
+.card{
+  background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--radius);padding:20px;margin-bottom:16px;
+}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:720px){.grid{grid-template-columns:1fr}}
+
+label{display:block;font-size:12.5px;font-weight:600;color:var(--ink-2);margin-bottom:5px}
+input,select,textarea{
+  width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:7px;
+  font-family:inherit;font-size:14px;background:var(--surface);color:var(--ink);
+}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+input.mono,textarea.mono{font-family:var(--mono);font-size:12.5px}
+.hint{font-size:12px;color:var(--ink-3);margin-top:5px}
+
+button.btn{
+  background:var(--accent);color:#fff;border:0;border-radius:7px;
+  padding:10px 17px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;
+}
+button.btn:hover{filter:brightness(1.12)}
+button.btn:disabled{opacity:.45;cursor:not-allowed;filter:none}
+button.btn.ghost{background:var(--surface);color:var(--accent);border:1px solid var(--accent)}
+button.btn.danger{background:var(--bad)}
+button.btn.small{padding:7px 12px;font-size:13px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
+
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}
+.steps>li{position:relative;padding-left:40px;margin-bottom:26px}
+.steps>li::before{
+  counter-increment:s;content:counter(s);
+  position:absolute;left:0;top:-1px;width:26px;height:26px;border-radius:50%;
+  background:var(--accent-soft);color:var(--accent);
+  display:grid;place-items:center;font-size:13px;font-weight:700;
+}
+.steps>li h4{margin:2px 0 12px;font-size:15px}
+
+.kv{display:flex;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
+.kv:last-child{border-bottom:0}
+.kv b{min-width:170px;color:var(--ink-2);font-weight:600}
+.kv span{overflow-wrap:anywhere;flex:1}
+.mono{font-family:var(--mono)}
+@media(max-width:560px){
+  header{padding:12px 16px}
+  nav{padding:0 8px}
+  nav button{padding:11px 11px}
+  main{padding:20px 14px 60px}
+  .card{padding:16px}
+  .kv{flex-direction:column;gap:1px}
+  .kv b{min-width:0;font-size:12px}
+}
+
+.verdict{border-radius:var(--radius);padding:18px 20px;margin-bottom:16px;border:1px solid}
+.verdict .title{font-size:17px;font-weight:700;display:flex;align-items:center;gap:9px;margin-bottom:3px}
+.verdict.ok{background:var(--ok-soft);border-color:#b9e0cd;color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);border-color:#f3c4c1;color:var(--bad)}
+.verdict.warn{background:var(--warn-soft);border-color:#ecd9a8;color:var(--warn)}
+.verdict p{margin:0;color:var(--ink-2);font-size:13.5px}
+
+.drop{
+  border:2px dashed var(--line);border-radius:var(--radius);padding:34px 20px;
+  text-align:center;color:var(--ink-2);cursor:pointer;background:var(--surface);
+  transition:.15s;
+}
+.drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.drop b{display:block;color:var(--ink);font-size:15px;margin-bottom:3px}
+
+.msg{padding:10px 13px;border-radius:7px;font-size:13.5px;margin-top:14px;display:none}
+.msg.show{display:block}
+.msg.info{background:var(--accent-soft);color:var(--accent)}
+.msg.good{background:var(--ok-soft);color:var(--ok)}
+.msg.err{background:var(--bad-soft);color:var(--bad)}
+
+.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600}
+.badge.ok{background:var(--ok-soft);color:var(--ok)}
+.badge.bad{background:var(--bad-soft);color:var(--bad)}
+
+a{color:var(--accent)}
+.alt{font-size:12px;color:var(--ink-3);margin-left:6px}
+.empty{color:var(--ink-3);font-size:13.5px;padding:22px;text-align:center}
+.flow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2);margin-bottom:18px}
+.flow span{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:5px 12px}
+.flow i{color:var(--ink-3);font-style:normal}
+canvas.qr{border:1px solid var(--line);border-radius:7px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="seal">C</div>
+    <div>CertiChain
+      <small>Diplômes numériques vérifiables — ZKsync Era (L2)</small>
+    </div>
+  </div>
+  <div class="spacer"></div>
+  <div class="net"><span class="dot" id="netDot"></span><span id="netLabel">Wallet non connecté</span></div>
+  <button class="btn small" id="btnConnect">Connecter MetaMask</button>
+</header>
+
+<nav>
+  <button data-tab="etab" class="active">Établissement</button>
+  <button data-tab="etud">Étudiant</button>
+  <button data-tab="recr">Recruteur</button>
+  <button data-tab="conf">Configuration</button>
+</nav>
+
+<main>
+
+<div class="verdict bad" id="libAlert" style="display:none">
+  <div class="title">Bibliothèques non chargées</div>
+  <p id="libAlertTxt"></p>
+</div>
+
+<!-- ======================= ÉTABLISSEMENT ======================= -->
+<section class="panel active" id="tab-etab">
+  <h2>Espace établissement</h2>
+  <p class="sub">Génération du diplôme, publication sur IPFS et ancrage de son empreinte sur la blockchain.</p>
+
+  <div class="flow">
+    <span>Saisie</span><i>→</i><span>PDF + QR</span><i>→</i><span>Keccak-256</span><i>→</i><span>IPFS</span><i>→</i><span>ZKsync L2</span>
+  </div>
+
+  <ol class="steps">
+    <li>
+      <h4>Renseigner le diplôme</h4>
+      <div class="card">
+        <div class="grid">
+          <div><label for="fNom">Nom et prénom de l'étudiant</label><input id="fNom" placeholder="Amina El Haddioui"></div>
+          <div><label for="fCne">CNE / Code étudiant</label><input id="fCne" placeholder="N137845021"></div>
+          <div><label for="fDiplome">Intitulé du diplôme</label><input id="fDiplome" placeholder="Master en Cybersécurité et Réseaux"></div>
+          <div><label for="fEtab">Établissement</label><input id="fEtab" placeholder="Faculté des Sciences et Techniques"></div>
+          <div><label for="fMention">Mention</label>
+            <select id="fMention">
+              <option>Passable</option><option>Assez bien</option>
+              <option selected>Bien</option><option>Très bien</option><option>Excellent</option>
+            </select>
+          </div>
+          <div><label for="fAnnee">Année d'obtention</label><input id="fAnnee" type="number" value="2026" min="1950" max="2100"></div>
+          <div style="grid-column:1/-1">
+            <label for="fWallet">Wallet de l'étudiant (facultatif)</label>
+            <input id="fWallet" class="mono" placeholder="0x… — permet à l'étudiant de retrouver son diplôme dans son espace">
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn" id="btnGen">Générer le certificat</button>
+          <button class="btn ghost" id="btnDl" disabled>Télécharger le PDF</button>
+        </div>
+        <div class="msg" id="msgGen"></div>
+      </div>
+    </li>
+
+    <li>
+      <h4>Empreinte du document</h4>
+      <div class="card">
+        <div class="kv"><b>Référence</b><span class="mono" id="oRef">—</span></div>
+        <div class="kv"><b>Empreinte Keccak-256</b><span class="mono" id="oHash">—</span></div>
+        <div class="kv"><b>Taille du fichier</b><span id="oSize">—</span></div>
+        <p class="hint">L'empreinte change si un seul octet du PDF est modifié : c'est elle qui rend la falsification détectable.</p>
+      </div>
+    </li>
+
+    <li>
+      <h4>Publier le fichier sur IPFS</h4>
+      <div class="card">
+        <label for="fJwt">Clé JWT Pinata</label>
+        <input id="fJwt" class="mono" type="password" placeholder="eyJhbGciOi…" autocomplete="off">
+        <p class="hint">Compte gratuit sur pinata.cloud → API Keys. La clé reste dans votre navigateur (localStorage) et n'est envoyée qu'à Pinata.</p>
+        <div class="row">
+          <button class="btn" id="btnIpfs" disabled>Publier sur IPFS</button>
+          <button class="btn ghost small" id="btnSkipIpfs" disabled>Continuer sans IPFS</button>
+        </div>
+        <div class="msg" id="msgIpfs"></div>
+        <div class="kv" style="margin-top:12px"><b>CID</b><span class="mono" id="oCid">—</span></div>
+      </div>
+    </li>
+
+    <li>
+      <h4>Délivrer sur la blockchain</h4>
+      <div class="card">
+        <p class="hint" style="margin:0 0 14px">Écrit l'empreinte, la référence et le CID dans le contrat. Seule l'adresse de l'établissement peut exécuter cette transaction.</p>
+        <button class="btn" id="btnDeliver" disabled>Signer et délivrer</button>
+        <div class="msg" id="msgDeliver"></div>
+      </div>
+    </li>
+  </ol>
+
+  <div class="card">
+    <h3>Révoquer un diplôme</h3>
+    <div class="grid">
+      <div><label for="rKey">Empreinte ou référence</label><input id="rKey" class="mono" placeholder="0x… ou CC-2026-XXXXXXXX"></div>
+      <div><label for="rMotif">Motif</label><input id="rMotif" placeholder="Fraude constatée / erreur de délivrance"></div>
+    </div>
+    <div class="row"><button class="btn danger" id="btnRevoke">Révoquer</button></div>
+    <div class="msg" id="msgRevoke"></div>
+  </div>
+</section>
+
+<!-- ========================= ÉTUDIANT ========================= -->
+<section class="panel" id="tab-etud">
+  <h2>Espace étudiant</h2>
+  <p class="sub">Consultez vos diplômes et partagez un lien de vérification avec un recruteur.</p>
+
+  <div class="card">
+    <div class="grid">
+      <div>
+        <label for="sWallet">Adresse du wallet</label>
+        <input id="sWallet" class="mono" placeholder="0x… (laisser vide pour utiliser le wallet connecté)">
+      </div>
+      <div style="display:flex;align-items:flex-end">
+        <button class="btn" id="btnLoadMine">Afficher mes diplômes</button>
+      </div>
+    </div>
+    <div class="msg" id="msgMine"></div>
+  </div>
+
+  <div id="mineList"></div>
+</section>
+
+<!-- ========================= RECRUTEUR ========================= -->
+<section class="panel" id="tab-recr">
+  <h2>Vérification d'un diplôme</h2>
+  <p class="sub">Aucun compte ni wallet n'est nécessaire : la lecture de la blockchain est publique et gratuite.</p>
+
+  <div class="card">
+    <h3>Canal 1 — déposer le fichier PDF</h3>
+    <div class="drop" id="drop">
+      <b>Glissez le diplôme ici</b>
+      ou cliquez pour choisir un fichier PDF
+      <input type="file" id="fileIn" accept="application/pdf" hidden>
+    </div>
+    <div class="msg" id="msgDrop"></div>
+  </div>
+
+  <div class="card">
+    <h3>Canal 2 — référence ou empreinte</h3>
+    <div class="grid">
+      <div><label for="vKey">Référence du QR code ou empreinte</label><input id="vKey" class="mono" placeholder="CC-2026-XXXXXXXX ou 0x…"></div>
+      <div style="display:flex;align-items:flex-end"><button class="btn" id="btnVerify">Vérifier</button></div>
+    </div>
+  </div>
+
+  <div id="verdictBox"></div>
+</section>
+
+<!-- ======================= CONFIGURATION ======================= -->
+<section class="panel" id="tab-conf">
+  <h2>Configuration</h2>
+  <p class="sub">Paramètres enregistrés dans votre navigateur.</p>
+
+  <div class="card">
+    <div class="grid">
+      <div>
+        <label for="cAddr">Adresse du contrat CertiChain</label>
+        <input id="cAddr" class="mono" placeholder="0x…">
+        <p class="hint">Obtenue après le déploiement depuis Remix.</p>
+      </div>
+      <div>
+        <label for="cNet">Réseau</label>
+        <select id="cNet">
+          <option value="312">ZKsync Era Testnet (L2) — chainId 312</option>
+          <option value="11155111">Ethereum Sepolia (L1) — chainId 11155111</option>
+        </select>
+        <p class="hint">Celui du déploiement. ZKsync Era Sepolia (chainId 300) a été arrêté le 11/12/2026 : le chainId 312 est son successeur officiel.</p>
+      </div>
+      <div>
+        <label for="cBase">URL publique de l'application (encodée dans le QR code)</label>
+        <input id="cBase" class="mono" placeholder="https://moncompte.github.io/certichain/app/">
+        <p class="hint">Laisser vide pour utiliser l'adresse actuelle de cette page.</p>
+      </div>
+      <div>
+        <label for="cGw">Passerelle IPFS</label>
+        <input id="cGw" class="mono" placeholder="https://gateway.pinata.cloud/ipfs/">
+        <p class="hint">Passerelle publique Pinata par défaut. Votre passerelle dédiée (xxx.mypinata.cloud) est plus rapide.</p>
+      </div>
+    </div>
+    <p class="hint" id="cSource"></p>
+    <div class="row">
+      <button class="btn" id="btnSaveConf">Enregistrer</button>
+      <button class="btn ghost" id="btnAddNet">Ajouter le réseau à MetaMask</button>
+      <button class="btn ghost small" id="btnResetConf">Revenir à config.js</button>
+    </div>
+    <div class="msg" id="msgConf"></div>
+  </div>
+
+  <div class="card" id="carteDeploi">
+    <h3>Déployer un nouveau contrat</h3>
+    <p class="hint">Alternative à Remix : le contrat est déployé par votre wallet sur le réseau enregistré ci-dessus. Le compte connecté devient l'établissement.</p>
+    <label for="dNom">Nom de l'établissement</label>
+    <input id="dNom" value="Faculté des Sciences et Techniques">
+    <div class="row"><button class="btn" id="btnDeploy">Déployer avec MetaMask</button></div>
+    <div class="msg" id="msgDeploy"></div>
+  </div>
+
+  <div class="card">
+    <h3>État du contrat</h3>
+    <div class="kv"><b>Réseau</b><span id="iNet">—</span></div>
+    <div class="kv"><b>Contrat</b><span class="mono" id="iAddr">—</span></div>
+    <div class="kv"><b>Établissement émetteur</b><span id="iEtab">—</span></div>
+    <div class="kv"><b>Adresse autorisée</b><span class="mono" id="iOwner">—</span></div>
+    <div class="kv"><b>Diplômes délivrés</b><span id="iCount">—</span></div>
+    <div class="row"><button class="btn ghost small" id="btnRefresh">Actualiser</button></div>
+  </div>
+</section>
+
+</main>
+
+<script>
+/* ===================================================================
+   CertiChain — logique applicative
+   =================================================================== */
+
+/* ---------------------- bibliothèques présentes ? ------------------- */
+
+(function verifierBibliotheques() {
+  const manquantes = [["ethers", "ethers.js"], ["jspdf", "jsPDF"], ["QRCode", "QRCode"]]
+    .filter(([g]) => !window[g]).map(([, nom]) => nom);
+  if (manquantes.length) {
+    document.getElementById("libAlert").style.display = "block";
+    document.getElementById("libAlertTxt").textContent =
+      "Introuvable(s) : " + manquantes.join(", ") +
+      ". Vérifiez que le dossier lib/ accompagne index.html, ou que la connexion Internet est active.";
+  }
+})();
+
+/* ------------------------------ contrat ----------------------------- */
+
+const ABI = [
+  "constructor(string _nomEtablissement)",
+  "function nomEtablissement() view returns (string)",
+  "function etablissement() view returns (address)",
+  "function nombreCertificats() view returns (uint256)",
+  "function mesCertificats(address etudiant) view returns (bytes32[])",
+  "function delivrer(bytes32 empreinte, string refDiplome, string cid, string nomEtudiant, string intitule, string mention, uint16 annee, address etudiant)",
+  "function revoquer(bytes32 empreinte, string motif)",
+  "function verifier(bytes32 empreinte) view returns (uint8 statut, tuple(bytes32 empreinte, string refDiplome, string cid, string nomEtudiant, string intitule, string mention, uint16 annee, address etudiant, uint64 dateDelivrance, uint64 dateRevocation, string motifRevocation, bool revoque, bool existe) certificat)",
+  "function verifierParReference(string refDiplome) view returns (uint8 statut, tuple(bytes32 empreinte, string refDiplome, string cid, string nomEtudiant, string intitule, string mention, uint16 annee, address etudiant, uint64 dateDelivrance, uint64 dateRevocation, string motifRevocation, bool revoque, bool existe) certificat)",
+  // Erreurs personnalisées : sans elles, ethers ne saurait pas décoder le motif d'un refus
+  "error NonAutorise()",
+  "error EmpreinteNulle()",
+  "error ReferenceVide()",
+  "error DejaDelivre()",
+  "error ReferenceDejaUtilisee()",
+  "error Inconnu()",
+  "error DejaRevoque()",
+  "error AdresseNulle()"
+];
+const IFACE = new ethers.Interface(ABI);
+
+const RESEAUX = {
+  "312": {
+    nom: "ZKsync Era Testnet",
+    rpc: "https://rpc.zksync-era-testnet.zksync.dev",
+    explorer: "https://block-explorer.zksync-era-testnet.zksync.dev",
+    hex: "0x138",
+    devise: { name: "Ether", symbol: "ETH", decimals: 18 }
+  },
+  "11155111": {
+    nom: "Ethereum Sepolia",
+    rpc: "https://ethereum-sepolia-rpc.publicnode.com",
+    explorer: "https://sepolia.etherscan.io",
+    hex: "0xaa36a7",
+    devise: { name: "Sepolia Ether", symbol: "ETH", decimals: 18 }
+  },
+  ...(window.CERTICHAIN?.reseaux || {})   // réseau local ajouté par la démo (demo/client.js)
+};
+for (const [id, r] of Object.entries(window.CERTICHAIN?.reseaux || {})) {
+  document.getElementById("cNet").add(new Option(`${r.nom} — chainId ${id}`, id));
+}
+// MetaMask, ou le wallet de démonstration fourni par la démo locale
+const injecte = () => window.CERTICHAIN?.wallet || window.ethereum;
+const RESEAU_DEFAUT = "312";
+const PASSERELLE_DEFAUT = "https://gateway.pinata.cloud/ipfs/";
+const PASSERELLE_SECOURS = "https://ipfs.io/ipfs/";
+
+/* ---------------------------- paramètres ---------------------------- */
+
+const stock = {
+  get(k, d = "") { try { return localStorage.getItem(k) || d; } catch { return d; } },
+  set(k, v)      { try { localStorage.setItem(k, v); } catch { /* navigation privée */ } },
+  del(k)         { try { localStorage.removeItem(k); } catch { /* idem */ } }
+};
+
+// Registre officiel déclaré dans config.js : utilisé par tout visiteur qui n'a rien configuré
+// (typiquement un recruteur qui scanne le QR code depuis son téléphone).
+const OFFICIEL = { reseau: RESEAU_DEFAUT, contrat: "", urlPublique: "", ...(window.CERTICHAIN || {}) };
+if (!RESEAUX[OFFICIEL.reseau]) OFFICIEL.reseau = RESEAU_DEFAUT;
+OFFICIEL.contrat = ethers.isAddress(OFFICIEL.contrat) ? ethers.getAddress(OFFICIEL.contrat) : "";
+
+const conf = { addr: "", net: "", base: "", gw: "", jwt: stock.get("cc_jwt"), perso: false };
+let noteMigration = "";
+
+// Priorité : réglages enregistrés dans ce navigateur (onglet Configuration), sinon config.js
+function chargerParametres() {
+  let addr = stock.get("cc_addr"), net = stock.get("cc_net");
+  if (addr && !RESEAUX[net]) {
+    // Réseau disparu (ex. chainId 300, arrêté le 11/12/2026) : son contrat n'est plus joignable
+    noteMigration = `Le réseau enregistré (chainId ${net}) n'existe plus : retour aux paramètres de config.js.`;
+    stock.del("cc_addr"); stock.del("cc_net");
+    addr = "";
+  }
+  conf.perso = Boolean(addr && ethers.isAddress(addr));
+  conf.addr  = conf.perso ? ethers.getAddress(addr) : OFFICIEL.contrat;
+  conf.net   = conf.perso ? net : OFFICIEL.reseau;
+  conf.base  = stock.get("cc_base") || OFFICIEL.urlPublique;
+  conf.gw    = stock.get("cc_gw") || OFFICIEL.passerelle || PASSERELLE_DEFAUT;
+}
+chargerParametres();
+
+let provider = null;      // BrowserProvider (MetaMask)
+let signer   = null;
+let compte   = null;
+let chaineWallet = null;  // chainId courant de MetaMask (BigInt)
+let courant  = null;      // certificat en cours de délivrance
+let lecteurCache = null;
+
+const $ = id => document.getElementById(id);
+
+/* ------------------------------ outils ------------------------------ */
+
+// Toute donnée venant de la blockchain ou de l'utilisateur passe par esc() avant innerHTML
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function message(id, html, type = "info") {
+  const el = $(id);
+  el.className = "msg show " + type;
+  el.innerHTML = html;
+}
+function cacher(id) { $(id).className = "msg"; }
+
+function court(h, n = 10) {
+  return h ? h.slice(0, n) + "…" + h.slice(-6) : "—";
+}
+
+function dateFr(ts) {
+  if (!ts || ts === 0n) return "—";
+  return new Date(Number(ts) * 1000).toLocaleString("fr-FR");
+}
+
+function lienExplorer(type, valeur, texte) {
+  const r = RESEAUX[conf.net];
+  return `<a href="${esc(r.explorer)}/${type}/${esc(valeur)}" target="_blank" rel="noopener">${esc(texte ?? valeur)}</a>`;
+}
+const lienTx = hash => lienExplorer("tx", hash, "voir la transaction");
+
+function liensIpfs(cid) {
+  return `<a href="${esc(conf.gw + cid)}" target="_blank" rel="noopener">${esc(cid)}</a>` +
+         `<a class="alt" href="${esc(PASSERELLE_SECOURS + cid)}" target="_blank" rel="noopener">(passerelle de secours)</a>`;
+}
+
+function normaliserPasserelle(u) {
+  if (!u) return "";
+  u = u.trim().replace(/\/+$/, "");
+  if (!/\/ipfs$/.test(u)) u += "/ipfs";
+  return u + "/";
+}
+
+function baseUrl() {
+  if (conf.base) return conf.base.replace(/#.*$/, "");
+  return location.href.replace(/#.*$/, "");
+}
+const lienVerification = ref => `${baseUrl()}#/v/${encodeURIComponent(ref)}`;
+
+const MESSAGES_ERREUR = {
+  NonAutorise:           "Seule l'adresse de l'établissement peut effectuer cette opération.",
+  DejaDelivre:           "Ce document a déjà été délivré (empreinte identique).",
+  ReferenceDejaUtilisee: "Cette référence est déjà utilisée.",
+  DejaRevoque:           "Ce diplôme est déjà révoqué.",
+  Inconnu:               "Aucun diplôme ne correspond à cette empreinte.",
+  EmpreinteNulle:        "Empreinte invalide.",
+  ReferenceVide:         "La référence du diplôme est vide.",
+  AdresseNulle:          "Adresse invalide."
+};
+
+// Retrouve le nom de l'erreur Solidity, quelle que soit la forme renvoyée par le nœud ou par MetaMask
+function nomErreurContrat(e) {
+  if (e?.revert?.name) return e.revert.name;
+  const candidats = [e?.data, e?.info?.error?.data, e?.info?.error?.data?.data, e?.error?.data, e?.error?.data?.data];
+  candidats.push(...(String(e?.message || "").match(/0x[0-9a-fA-F]{8,}/g) || []));
+  for (const d of candidats) {
+    if (typeof d !== "string" || !/^0x[0-9a-fA-F]{8}/.test(d)) continue;
+    try { const p = IFACE.parseError(d); if (p) return p.name; } catch { /* sélecteur inconnu */ }
+  }
+  return null;
+}
+
+function raisonErreur(e) {
+  const nom = nomErreurContrat(e);
+  if (nom && MESSAGES_ERREUR[nom]) return MESSAGES_ERREUR[nom];
+  // ethers enveloppe parfois l'erreur de MetaMask ou du nœud (« could not coalesce error ») : on lit l'originale
+  const origine = e?.code === "UNKNOWN_ERROR" ? (e.error ?? e.info?.error) : null;
+  const interne = origine?.data?.originalError ?? origine?.data?.cause ?? origine?.data;
+  const code = origine?.code ?? e?.code ?? e?.info?.error?.code;
+  if (code === "ACTION_REJECTED" || code === 4001) return "Opération refusée dans MetaMask.";
+  if (code === -32002) return "Une demande MetaMask est déjà en attente : ouvrez l'extension.";
+  if (code === "BAD_DATA" && e?.value === "0x")
+    return "Aucun contrat CertiChain à cette adresse sur le réseau sélectionné. Vérifiez l'adresse et le réseau (onglet Configuration).";
+  const m = [...new Set([origine?.message, interne?.message].filter(Boolean))].join(" — ")
+    || e?.shortMessage || e?.reason || e?.message || String(e);
+  if (code === "INSUFFICIENT_FUNDS" || /insufficient funds/i.test(m))
+    return "Solde insuffisant pour payer le gaz : approvisionnez le wallet en ETH de test.";
+  if (/failed to fetch|NETWORK_ERROR|timeout|ECONNREFUSED/i.test(m))
+    return "Réseau injoignable (RPC). Vérifiez la connexion, puis réessayez.";
+  return origine?.code ? `${m} (code ${origine.code})` : m;
+}
+
+/* ----------------------------- providers ---------------------------- */
+
+function lecteur() {
+  if (!lecteurCache || lecteurCache.ccNet !== conf.net) {
+    const reseau = ethers.Network.from(Number(conf.net));
+    lecteurCache = new ethers.JsonRpcProvider(RESEAUX[conf.net].rpc, reseau, { staticNetwork: reseau });
+    lecteurCache.ccNet = conf.net;
+  }
+  return lecteurCache;
+}
+
+function contratLecture() {
+  if (!conf.addr) throw new Error("Adresse du contrat non configurée (onglet Configuration).");
+  return new ethers.Contract(conf.addr, ABI, lecteur());
+}
+
+function contratEcriture() {
+  if (!signer) throw new Error("Connectez MetaMask avant de signer une transaction.");
+  if (!conf.addr) throw new Error("Adresse du contrat non configurée (onglet Configuration).");
+  return new ethers.Contract(conf.addr, ABI, signer);
+}
+
+// Estime le gaz (ce qui fait aussi remonter un refus du contrat AVANT la signature), puis ajoute 30 % de marge
+async function envoyer(methode, args) {
+  const c = contratEcriture();
+  const gaz = await c[methode].estimateGas(...args);
+  return c[methode](...args, { gasLimit: gaz * 13n / 10n });
+}
+
+/* --------------------------- navigation ---------------------------- */
+
+document.querySelectorAll("nav button").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll("nav button").forEach(x => x.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    $("tab-" + b.dataset.tab).classList.add("active");
+  };
+});
+
+function ouvrirOnglet(nom) {
+  document.querySelector(`nav button[data-tab="${nom}"]`).click();
+}
+
+/* ---------------------------- MetaMask ----------------------------- */
+
+function majBandeau() {
+  const bon = chaineWallet !== null && chaineWallet === BigInt(conf.net);
+  $("netDot").className = "dot" + (compte ? (bon ? " on" : " off") : "");
+  $("netLabel").textContent = !compte ? "Wallet non connecté"
+    : bon ? `${RESEAUX[conf.net].nom} · ${court(compte, 6)}`
+    : chaineWallet === null ? court(compte, 6)
+    : `Mauvais réseau (chainId ${chaineWallet})`;
+  $("btnConnect").textContent = compte ? court(compte, 6) : "Connecter MetaMask";
+}
+
+// Demande à MetaMask de passer sur le réseau configuré ; l'ajoute s'il est inconnu.
+// Un refus de l'utilisateur remonte en erreur : aucune nouvelle demande n'est relancée.
+async function basculerReseau() {
+  if (!injecte()) throw new Error("MetaMask n'est pas détecté. Installez l'extension, puis rechargez la page.");
+  const r = RESEAUX[conf.net];
+  try {
+    await injecte().request({ method: "wallet_switchEthereumChain", params: [{ chainId: r.hex }] });
+  } catch (e) {
+    const code = e?.code ?? e?.data?.originalError?.code;
+    if (code === 4902 || /unrecognized chain/i.test(e?.message || "")) {
+      await injecte().request({
+        method: "wallet_addEthereumChain",
+        params: [{ chainId: r.hex, chainName: r.nom, rpcUrls: [r.rpc],
+                   nativeCurrency: r.devise, blockExplorerUrls: [r.explorer] }]
+      });
+    } else {
+      throw e;
+    }
+  }
+}
+
+async function connecter() {
+  if (!injecte()) throw new Error("MetaMask n'est pas détecté. Installez l'extension, puis rechargez la page.");
+  let bp = new ethers.BrowserProvider(injecte());
+  const comptes = await bp.send("eth_requestAccounts", []);
+  compte = ethers.getAddress(comptes[0]);
+  let { chainId } = await bp.getNetwork();
+  chaineWallet = chainId;
+  if (chainId !== BigInt(conf.net)) {
+    await basculerReseau();
+    bp = new ethers.BrowserProvider(injecte());   // ethers v6 : nouveau provider après un changement de réseau
+    ({ chainId } = await bp.getNetwork());
+    chaineWallet = chainId;
+    if (chainId !== BigInt(conf.net)) {
+      majBandeau();
+      throw new Error(`MetaMask est resté sur le chainId ${chainId} : sélectionnez ${RESEAUX[conf.net].nom}.`);
+    }
+  }
+  provider = bp;
+  signer = await provider.getSigner();
+  majBandeau();
+}
+
+$("btnConnect").onclick = () => connecter().catch(e => {
+  $("netLabel").textContent = raisonErreur(e);
+  $("netDot").className = "dot off";
+});
+$("btnAddNet").onclick = () => basculerReseau()
+  .then(() => message("msgConf", `${esc(RESEAUX[conf.net].nom)} est sélectionné dans MetaMask.`, "good"))
+  .catch(e => message("msgConf", esc(raisonErreur(e)), "err"));
+
+// Pas de rechargement de page : un certificat en cours de délivrance serait perdu
+if (injecte()?.on) {
+  injecte().on("accountsChanged", comptes => {
+    compte = comptes && comptes[0] ? ethers.getAddress(comptes[0]) : null;
+    provider = signer = null;
+    majBandeau();
+  });
+  injecte().on("chainChanged", hex => {
+    chaineWallet = BigInt(hex);
+    provider = signer = null;
+    majBandeau();
+  });
+}
+
+// Affiche un wallet déjà autorisé, sans ouvrir de fenêtre MetaMask
+async function detecterWallet() {
+  if (!injecte()) return;
+  try {
+    const comptes = await injecte().request({ method: "eth_accounts" });
+    if (comptes && comptes[0]) {
+      compte = ethers.getAddress(comptes[0]);
+      chaineWallet = BigInt(await injecte().request({ method: "eth_chainId" }));
+    }
+  } catch { /* silencieux */ }
+  majBandeau();
+}
+
+/* -------------------------- configuration -------------------------- */
+
+function chargerConf() {
+  $("cAddr").value = conf.addr;
+  $("cNet").value  = conf.net;
+  $("cBase").value = conf.base;
+  $("cGw").value   = conf.gw;
+  $("fJwt").value  = conf.jwt;
+  $("cSource").textContent = conf.perso
+    ? "Réglages personnalisés dans ce navigateur : ils remplacent ceux de config.js."
+    : OFFICIEL.contrat
+      ? "Réglages issus de config.js (registre officiel), comme pour tout visiteur."
+      : "config.js ne déclare encore aucun contrat : renseignez-y l'adresse après le déploiement.";
+}
+
+$("btnSaveConf").onclick = async () => {
+  const addr = $("cAddr").value.trim();
+  if (addr && !ethers.isAddress(addr)) {
+    message("msgConf", "Adresse de contrat invalide : 0x suivi de 40 caractères hexadécimaux.", "err");
+    return;
+  }
+  stock.set("cc_addr", addr ? ethers.getAddress(addr) : "");
+  stock.set("cc_net",  $("cNet").value);
+  stock.set("cc_base", $("cBase").value.trim());
+  stock.set("cc_gw",   normaliserPasserelle($("cGw").value));
+  chargerParametres();
+  chargerConf();
+  provider = signer = null;   // le réseau a pu changer
+  majBandeau();
+  message("msgConf", "Configuration enregistrée.", "good");
+  await etatContrat();
+};
+
+$("btnResetConf").onclick = async () => {
+  ["cc_addr", "cc_net", "cc_base", "cc_gw"].forEach(k => stock.del(k));
+  chargerParametres();
+  chargerConf();
+  provider = signer = null;
+  majBandeau();
+  message("msgConf", "Paramètres de config.js rétablis.", "good");
+  await etatContrat();
+};
+
+$("fJwt").onchange = () => {
+  conf.jwt = $("fJwt").value.trim();
+  stock.set("cc_jwt", conf.jwt);
+};
+
+async function etatContrat() {
+  const r = RESEAUX[conf.net];
+  $("iNet").textContent = `${r.nom} (chainId ${conf.net})`;
+  if (!conf.addr) {
+    $("iAddr").textContent = "non configurée";
+    return;
+  }
+  $("iAddr").innerHTML = lienExplorer("address", conf.addr);
+  try {
+    if ((await lecteur().getCode(conf.addr)) === "0x") {
+      throw Object.assign(new Error("aucun code"), { code: "BAD_DATA", value: "0x" });
+    }
+    const c = contratLecture();
+    const [nom, owner, n] = await Promise.all([c.nomEtablissement(), c.etablissement(), c.nombreCertificats()]);
+    $("iEtab").textContent  = nom;
+    $("iOwner").textContent = owner;
+    $("iCount").textContent = n.toString();
+  } catch (e) {
+    $("iEtab").textContent  = "Lecture impossible — " + raisonErreur(e);
+    $("iOwner").textContent = "—";
+    $("iCount").textContent = "—";
+  }
+}
+$("btnRefresh").onclick = etatContrat;
+
+if (!window.CONTRAT_COMPILE) $("carteDeploi").style.display = "none";
+$("btnDeploy").onclick = async () => {
+  const nom = $("dNom").value.trim();
+  if (!nom) { message("msgDeploy", "Indiquez le nom de l'établissement.", "err"); return; }
+  $("btnDeploy").disabled = true;
+  try {
+    if (!signer) await connecter();
+    message("msgDeploy", `Vérifiez dans MetaMask que le réseau est bien ${esc(RESEAUX[conf.net].nom)}, puis signez…`, "info");
+    const c = await new ethers.ContractFactory(ABI, window.CONTRAT_COMPILE.bytecode, signer)
+      .deploy(nom);
+    message("msgDeploy", `Transaction envoyée — ${lienTx(c.deploymentTransaction().hash)}. Attente de confirmation…`, "info");
+    await c.waitForDeployment();
+    const adresse = await c.getAddress();
+    stock.set("cc_addr", adresse);
+    stock.set("cc_net", conf.net);
+    chargerParametres();
+    chargerConf();
+    message("msgDeploy", `<b>Contrat déployé</b> : <span class="mono">${esc(adresse)}</span><br>
+      Pour que les autres visiteurs l'utilisent aussi, copiez cette adresse dans <b>config.js</b> (champ « contrat »).`, "good");
+    await etatContrat();
+  } catch (e) {
+    console.error("Déploiement :", e);
+    message("msgDeploy", "Échec : " + esc(raisonErreur(e)), "err");
+  } finally {
+    $("btnDeploy").disabled = false;
+  }
+};
+
+/* ----------------------- génération du PDF ------------------------- */
+
+// La référence est tirée AVANT le PDF puis imprimée dedans (et dans le QR code) :
+// on peut ensuite hacher le fichier final sans dépendance circulaire.
+function referenceAleatoire(annee) {
+  const b = crypto.getRandomValues(new Uint8Array(4));
+  const s = Array.from(b).map(x => x.toString(16).padStart(2, "0")).join("").toUpperCase();
+  return `CC-${annee}-${s}`;
+}
+
+function qrDataUrl(texte) {
+  return new Promise((res, rej) => {
+    QRCode.toDataURL(texte, { width: 320, margin: 1 }, (err, url) => err ? rej(err) : res(url));
+  });
+}
+
+async function genererPdf(d) {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  const L = 297, H = 210;
+
+  // Cadre
+  doc.setDrawColor(31, 58, 138); doc.setLineWidth(1.6);
+  doc.rect(12, 12, L - 24, H - 24);
+  doc.setLineWidth(0.3);
+  doc.rect(16, 16, L - 32, H - 32);
+
+  // En-tête
+  doc.setFont("helvetica", "bold"); doc.setFontSize(11);
+  doc.setTextColor(31, 58, 138);
+  doc.text("ROYAUME DU MAROC", L / 2, 30, { align: "center" });
+  doc.setFontSize(14);
+  doc.text((d.etablissement || "").toUpperCase(), L / 2, 38, { align: "center" });
+
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9);
+  doc.setTextColor(120, 125, 140);
+  doc.text("Certificat numérique ancré sur blockchain", L / 2, 45, { align: "center" });
+
+  // Titre
+  doc.setFont("helvetica", "bold"); doc.setFontSize(30);
+  doc.setTextColor(20, 24, 33);
+  doc.text("DIPLÔME", L / 2, 66, { align: "center" });
+
+  doc.setFont("helvetica", "normal"); doc.setFontSize(12);
+  doc.setTextColor(89, 96, 114);
+  doc.text("Le présent diplôme est délivré à", L / 2, 80, { align: "center" });
+
+  // Étudiant
+  doc.setFont("helvetica", "bold"); doc.setFontSize(24);
+  doc.setTextColor(31, 58, 138);
+  doc.text(d.nom, L / 2, 94, { align: "center" });
+
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10);
+  doc.setTextColor(120, 125, 140);
+  doc.text(`CNE : ${d.cne || "—"}`, L / 2, 101, { align: "center" });
+
+  // Diplôme
+  doc.setFontSize(12); doc.setTextColor(89, 96, 114);
+  doc.text("pour avoir satisfait aux exigences du cycle", L / 2, 115, { align: "center" });
+
+  doc.setFont("helvetica", "bold"); doc.setFontSize(16);
+  doc.setTextColor(20, 24, 33);
+  doc.text(doc.splitTextToSize(d.diplome, 190), L / 2, 126, { align: "center" });
+
+  doc.setFont("helvetica", "normal"); doc.setFontSize(12);
+  doc.setTextColor(89, 96, 114);
+  doc.text(`Mention : ${d.mention}        Année : ${d.annee}`, L / 2, 142, { align: "center" });
+
+  // Pied
+  doc.setFontSize(9); doc.setTextColor(120, 125, 140);
+  doc.text("Le Doyen", 50, 172, { align: "center" });
+  doc.setDrawColor(190, 195, 205); doc.setLineWidth(0.3);
+  doc.line(25, 166, 75, 166);
+
+  doc.setFont("courier", "normal"); doc.setFontSize(8.5);
+  doc.setTextColor(31, 58, 138);
+  doc.text(`Référence : ${d.refDiplome}`, 25, 182);
+  doc.setTextColor(120, 125, 140);
+  doc.text("Vérifiable en ligne — scannez le QR code ci-contre", 25, 187);
+
+  // QR code -> page de vérification de ce diplôme
+  d.qr = false;
+  if (window.QRCode) {
+    try {
+      doc.addImage(await qrDataUrl(lienVerification(d.refDiplome)), "PNG", L - 78, 148, 38, 38);
+      doc.setFontSize(7.5); doc.setTextColor(150, 155, 165);
+      doc.text("Vérification indépendante", L - 59, 191, { align: "center" });
+      d.qr = true;
+    } catch { /* le document reste vérifiable par fichier et par référence */ }
+  }
+
+  return doc.output("arraybuffer");
+}
+
+$("btnGen").onclick = async () => {
+  try {
+    const nom = $("fNom").value.trim();
+    const dip = $("fDiplome").value.trim();
+    if (!nom || !dip) {
+      message("msgGen", "Le nom de l'étudiant et l'intitulé du diplôme sont obligatoires.", "err");
+      return;
+    }
+    const wallet = $("fWallet").value.trim();
+    if (wallet && !ethers.isAddress(wallet)) {
+      message("msgGen", "Wallet de l'étudiant invalide : laissez le champ vide ou saisissez une adresse 0x… complète.", "err");
+      return;
+    }
+
+    const annee = parseInt($("fAnnee").value, 10) || new Date().getFullYear();
+    const d = {
+      nom, cne: $("fCne").value.trim(),
+      diplome: dip,
+      etablissement: $("fEtab").value.trim() || "Établissement universitaire",
+      mention: $("fMention").value,
+      annee,
+      wallet: wallet ? ethers.getAddress(wallet) : ethers.ZeroAddress,
+      refDiplome: referenceAleatoire(annee)
+    };
+
+    const octets = new Uint8Array(await genererPdf(d));
+    d.empreinte = ethers.keccak256(octets);
+    d.blob = new Blob([octets], { type: "application/pdf" });
+    d.fichier = `${d.refDiplome}.pdf`;
+    d.cid = "";
+    courant = d;
+
+    $("oRef").textContent  = d.refDiplome;
+    $("oHash").textContent = d.empreinte;
+    $("oSize").textContent = (d.blob.size / 1024).toFixed(1) + " Ko";
+    $("oCid").textContent  = "—";
+
+    $("btnDl").disabled = false;
+    $("btnIpfs").disabled = false;
+    $("btnSkipIpfs").disabled = false;
+    $("btnDeliver").disabled = true;
+    cacher("msgIpfs"); cacher("msgDeliver");
+    message("msgGen", d.qr
+      ? "Certificat généré. Son empreinte est calculée sur le fichier exact qui sera remis à l'étudiant."
+      : "Certificat généré, mais sans QR code (bibliothèque QRCode absente). Il reste vérifiable par fichier et par référence.",
+      d.qr ? "good" : "info");
+  } catch (e) {
+    message("msgGen", "Erreur : " + esc(raisonErreur(e)), "err");
+  }
+};
+
+$("btnDl").onclick = () => {
+  if (!courant) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(courant.blob);
+  a.download = courant.fichier;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+/* ------------------------------ IPFS ------------------------------- */
+
+// API v3 de Pinata (clés récentes), puis l'API historique pinFileToIPFS en repli
+async function publierSurIpfs(blob, nom, jwt) {
+  const auth = { Authorization: "Bearer " + jwt };
+  let echecV3;
+  try {
+    const fd = new FormData();
+    fd.append("file", blob, nom);
+    fd.append("network", "public");      // par défaut, Pinata v3 range les fichiers en privé
+    fd.append("name", nom);
+    const r = await fetch("https://uploads.pinata.cloud/v3/files", { method: "POST", headers: auth, body: fd });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j?.data?.cid) return j.data.cid;
+    echecV3 = `API v3 : HTTP ${r.status}`;
+  } catch {
+    echecV3 = "API v3 injoignable";
+  }
+
+  const fd = new FormData();
+  fd.append("file", blob, nom);
+  fd.append("pinataMetadata", JSON.stringify({ name: nom }));
+  const r = await fetch("https://api.pinata.cloud/pinning/pinFileToIPFS", { method: "POST", headers: auth, body: fd });
+  const j = await r.json().catch(() => ({}));
+  if (r.ok && j?.IpfsHash) return j.IpfsHash;
+  const detail = j?.error?.details || j?.error?.reason || (typeof j?.error === "string" ? j.error : "") || `HTTP ${r.status}`;
+  throw new Error(`Pinata a refusé l'envoi (${echecV3} ; API historique : ${detail}). Vérifiez la clé JWT et ses droits d'écriture.`);
+}
+
+$("btnIpfs").onclick = async () => {
+  if (!courant) return;
+  const jwt = $("fJwt").value.trim();
+  if (!jwt) { message("msgIpfs", "Renseignez votre clé JWT Pinata, ou continuez sans IPFS.", "err"); return; }
+  conf.jwt = jwt; stock.set("cc_jwt", jwt);
+
+  message("msgIpfs", "Publication en cours…", "info");
+  $("btnIpfs").disabled = true;
+  try {
+    const cid = await publierSurIpfs(courant.blob, courant.fichier, jwt);
+    courant.cid = cid;
+    $("oCid").textContent = cid;
+    $("btnDeliver").disabled = false;
+    message("msgIpfs", "Fichier publié : " + liensIpfs(cid), "good");
+  } catch (e) {
+    $("btnIpfs").disabled = false;
+    message("msgIpfs", "Échec : " + esc(raisonErreur(e)), "err");
+  }
+};
+
+$("btnSkipIpfs").onclick = () => {
+  if (!courant) return;
+  courant.cid = "";
+  $("oCid").textContent = "— (non publié)";
+  $("btnDeliver").disabled = false;
+  message("msgIpfs", "Mode sans IPFS : seule l'empreinte sera ancrée. La vérification par fichier reste possible.", "info");
+};
+
+/* --------------------------- délivrance ---------------------------- */
+
+$("btnDeliver").onclick = async () => {
+  if (!courant) return;
+  const bouton = $("btnDeliver");
+  bouton.disabled = true;
+  try {
+    if (!signer) await connecter();
+    message("msgDeliver", "Signature puis envoi de la transaction…", "info");
+    const tx = await envoyer("delivrer", [
+      courant.empreinte, courant.refDiplome, courant.cid,
+      courant.nom, courant.diplome, courant.mention,
+      courant.annee, courant.wallet
+    ]);
+    message("msgDeliver", `Transaction envoyée — ${lienTx(tx.hash)}. Attente de confirmation…`, "info");
+    const rec = await tx.wait();
+
+    const lien = lienVerification(courant.refDiplome);
+    message("msgDeliver",
+      `<b>Diplôme délivré</b> (bloc ${rec.blockNumber}) — ${lienTx(tx.hash)}<br>
+       Lien de vérification : <a href="${esc(lien)}" target="_blank" rel="noopener">${esc(lien)}</a>`, "good");
+    await etatContrat();
+  } catch (e) {
+    bouton.disabled = false;
+    message("msgDeliver", "Échec : " + esc(raisonErreur(e)), "err");
+  }
+};
+
+/* --------------------------- révocation ---------------------------- */
+
+const EST_EMPREINTE = /^0x[0-9a-fA-F]{64}$/;
+const normaliserCle = cle => /^cc-/i.test(cle) ? cle.toUpperCase() : cle;
+
+$("btnRevoke").onclick = async () => {
+  try {
+    const cle = normaliserCle($("rKey").value.trim());
+    if (!cle) { message("msgRevoke", "Indiquez une empreinte ou une référence.", "err"); return; }
+
+    let empreinte = cle;
+    if (!EST_EMPREINTE.test(cle)) {
+      const [, cert] = await contratLecture().verifierParReference(cle);
+      if (!cert.existe) { message("msgRevoke", "Aucun diplôme ne correspond à cette référence.", "err"); return; }
+      empreinte = cert.empreinte;
+    }
+    if (!signer) await connecter();
+
+    message("msgRevoke", "Signature de la révocation…", "info");
+    const tx = await envoyer("revoquer", [empreinte, $("rMotif").value.trim() || "Non précisé"]);
+    await tx.wait();
+    message("msgRevoke", `Diplôme révoqué — ${lienTx(tx.hash)}`, "good");
+  } catch (e) {
+    message("msgRevoke", "Échec : " + esc(raisonErreur(e)), "err");
+  }
+};
+
+/* --------------------------- vérification --------------------------- */
+
+const LIBELLES = ["Introuvable", "Authentique", "Révoqué"];
+
+function afficherVerdict(statut, c, empreinteTestee, emetteur) {
+  const box = $("verdictBox");
+  const s = Number(statut);
+  const officiel = conf.addr === OFFICIEL.contrat && conf.net === OFFICIEL.reseau;
+  const statutRegistre = !OFFICIEL.contrat ? ""
+    : officiel ? " · registre officiel (config.js)"
+    : " · ⚠ différent du registre officiel déclaré dans config.js";
+  const registre = `<div class="kv"><b>Registre consulté</b><span>${esc(emetteur || "—")} · ${lienExplorer("address", conf.addr, court(conf.addr, 8))} · ${esc(RESEAUX[conf.net].nom)}${esc(statutRegistre)}</span></div>`;
+
+  if (s === 0) {
+    box.innerHTML = `
+      <div class="verdict bad">
+        <div class="title">✕ Document non reconnu</div>
+        <p>Aucune empreinte correspondante n'est enregistrée dans le registre. Le document n'a jamais été
+        délivré par cet établissement, ou il a été modifié après sa délivrance.</p>
+      </div>
+      <div class="card">
+        ${empreinteTestee ? `<div class="kv"><b>Empreinte testée</b><span class="mono">${esc(empreinteTestee)}</span></div>` : ""}
+        ${registre}
+      </div>`;
+    return;
+  }
+
+  const ok = s === 1;
+  box.innerHTML = `
+    <div class="verdict ${ok ? "ok" : "warn"}">
+      <div class="title">${ok ? "✓ Diplôme authentique" : "⚠ Diplôme révoqué"}</div>
+      <p>${ok
+        ? "L'empreinte figure dans le registre et n'a fait l'objet d'aucune révocation."
+        : "Ce diplôme a bien été délivré, puis annulé par l'établissement. Il ne doit pas être considéré comme valide."}</p>
+    </div>
+    <div class="card">
+      <div class="kv"><b>Titulaire</b><span>${esc(c.nomEtudiant)}</span></div>
+      <div class="kv"><b>Diplôme</b><span>${esc(c.intitule)}</span></div>
+      <div class="kv"><b>Mention</b><span>${esc(c.mention)}</span></div>
+      <div class="kv"><b>Année</b><span>${esc(c.annee)}</span></div>
+      <div class="kv"><b>Référence</b><span class="mono">${esc(c.refDiplome)}</span></div>
+      <div class="kv"><b>Délivré le</b><span>${esc(dateFr(c.dateDelivrance))}</span></div>
+      ${!ok ? `<div class="kv"><b>Révoqué le</b><span>${esc(dateFr(c.dateRevocation))}</span></div>
+               <div class="kv"><b>Motif</b><span>${esc(c.motifRevocation || "non précisé")}</span></div>` : ""}
+      <div class="kv"><b>Fichier IPFS</b><span class="mono">${c.cid ? liensIpfs(c.cid) : "non publié"}</span></div>
+      <div class="kv"><b>Empreinte</b><span class="mono">${esc(c.empreinte)}</span></div>
+      ${registre}
+    </div>`;
+}
+
+async function verifierCle(cle) {
+  cle = normaliserCle(cle);
+  const c = contratLecture();
+  const parEmpreinte = EST_EMPREINTE.test(cle);
+  const [[s, cert], emetteur] = await Promise.all([
+    parEmpreinte ? c.verifier(cle) : c.verifierParReference(cle),
+    c.nomEtablissement().catch(() => "")
+  ]);
+  afficherVerdict(s, cert, parEmpreinte ? cle : "", emetteur);
+}
+
+function afficherErreurVerif(e) {
+  $("verdictBox").innerHTML = `<div class="verdict bad"><div class="title">Erreur</div><p>${esc(raisonErreur(e))}</p></div>`;
+}
+
+$("btnVerify").onclick = async () => {
+  const cle = $("vKey").value.trim();
+  if (!cle) return;
+  $("verdictBox").innerHTML = `<div class="card"><div class="empty">Lecture de la blockchain…</div></div>`;
+  try { await verifierCle(cle); } catch (e) { afficherErreurVerif(e); }
+};
+
+async function verifierFichier(f) {
+  cacher("msgDrop");
+  if (!f) return;
+  try {
+    const empreinte = ethers.keccak256(new Uint8Array(await f.arrayBuffer()));
+    message("msgDrop", `Fichier <b>${esc(f.name)}</b> — empreinte <span class="mono">${esc(court(empreinte, 18))}</span>`, "info");
+    $("vKey").value = empreinte;
+    $("verdictBox").innerHTML = `<div class="card"><div class="empty">Lecture de la blockchain…</div></div>`;
+    await verifierCle(empreinte);
+    $("verdictBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch (e) {
+    afficherErreurVerif(e);
+  }
+}
+
+$("drop").onclick = () => $("fileIn").click();
+$("fileIn").onchange = e => { verifierFichier(e.target.files[0]); e.target.value = ""; };
+["dragover", "dragenter"].forEach(ev =>
+  $("drop").addEventListener(ev, e => { e.preventDefault(); $("drop").classList.add("over"); }));
+["dragleave", "drop"].forEach(ev =>
+  $("drop").addEventListener(ev, e => { e.preventDefault(); $("drop").classList.remove("over"); }));
+$("drop").addEventListener("drop", e => verifierFichier(e.dataTransfer.files[0]));
+
+/* ------------------------- espace étudiant -------------------------- */
+
+$("btnLoadMine").onclick = async () => {
+  cacher("msgMine");
+  const box = $("mineList");
+  try {
+    let adr = $("sWallet").value.trim();
+    if (!adr) {
+      if (!compte) await connecter();
+      adr = compte;
+    }
+    if (!ethers.isAddress(adr)) { message("msgMine", "Adresse de wallet invalide.", "err"); return; }
+
+    box.innerHTML = `<div class="card"><div class="empty">Lecture de la blockchain…</div></div>`;
+    const c = contratLecture();
+    const empreintes = await c.mesCertificats(adr);
+    if (empreintes.length === 0) {
+      box.innerHTML = `<div class="card"><div class="empty">Aucun diplôme n'est rattaché à cette adresse.</div></div>`;
+      return;
+    }
+    const lignes = await Promise.all(empreintes.map(async h => {
+      const [s, cert] = await c.verifier(h);
+      return { s: Number(s), c: cert };
+    }));
+    box.innerHTML = lignes.map(({ s, c }) => {
+      const lien = lienVerification(c.refDiplome);
+      return `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:flex-start">
+          <div style="flex:1;min-width:260px">
+            <div style="font-size:16px;font-weight:700;margin-bottom:2px">${esc(c.intitule)}</div>
+            <div style="color:var(--ink-2);font-size:13.5px;margin-bottom:10px">
+              ${esc(c.nomEtudiant)} · ${esc(c.mention)} · ${esc(c.annee)}
+              <span class="badge ${s === 1 ? "ok" : "bad"}" style="margin-left:6px">${LIBELLES[s]}</span>
+            </div>
+            <div class="kv"><b>Référence</b><span class="mono">${esc(c.refDiplome)}</span></div>
+            <div class="kv"><b>Délivré le</b><span>${esc(dateFr(c.dateDelivrance))}</span></div>
+            <div class="kv"><b>Lien à transmettre</b><span><a href="${esc(lien)}" target="_blank" rel="noopener">${esc(lien)}</a></span></div>
+            ${c.cid ? `<div class="kv"><b>Fichier PDF</b><span>${liensIpfs(c.cid)}</span></div>` : ""}
+            <div class="row" style="margin-top:10px"><button class="btn ghost small" data-copie="${esc(lien)}">Copier le lien</button></div>
+          </div>
+          <div><canvas class="qr" data-url="${esc(lien)}" width="128" height="128"></canvas></div>
+        </div>
+      </div>`;
+    }).join("");
+
+    if (window.QRCode) {
+      box.querySelectorAll("canvas.qr").forEach(cv => {
+        QRCode.toCanvas(cv, cv.dataset.url, { width: 128, margin: 1 }, () => {});
+      });
+    }
+  } catch (e) {
+    box.innerHTML = "";
+    message("msgMine", "Erreur : " + esc(raisonErreur(e)), "err");
+  }
+};
+
+$("mineList").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-copie]");
+  if (!b) return;
+  try { await navigator.clipboard.writeText(b.dataset.copie); b.textContent = "Lien copié"; }
+  catch { b.textContent = "Copie impossible : sélectionnez le lien"; }
+});
+
+/* ------------------------ lien profond (QR) ------------------------- */
+
+async function routeur() {
+  const m = location.hash.match(/^#\/v\/(.+)$/);
+  if (!m) return;
+  ouvrirOnglet("recr");
+  const cle = decodeURIComponent(m[1]);
+  $("vKey").value = cle;
+  $("verdictBox").innerHTML = `<div class="card"><div class="empty">Lecture de la blockchain…</div></div>`;
+  try { await verifierCle(cle); } catch (e) { afficherErreurVerif(e); }
+}
+
+window.addEventListener("hashchange", routeur);
+
+/* ------------------------------ départ ------------------------------ */
+
+chargerConf();
+if (noteMigration) message("msgConf", esc(noteMigration), "info");
+majBandeau();
+detecterWallet();
+etatContrat();
+routeur();
+</script>
+</body>
+</html>
