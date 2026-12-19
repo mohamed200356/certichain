@@ -137,6 +137,7 @@ button.btn.small{padding:7px 12px;font-size:13px}
   .kv b{min-width:0;font-size:12px}
 }
 
+#verdictBox{scroll-margin:170px 0 20px}   /* l'en-tête reste fixé en haut de la page */
 .verdict{border-radius:var(--radius);padding:18px 20px;margin-bottom:16px;border:1px solid}
 .verdict .title{font-size:17px;font-weight:700;display:flex;align-items:center;gap:9px;margin-bottom:3px}
 .verdict.ok{background:var(--ok-soft);border-color:#b9e0cd;color:var(--ok)}
@@ -1167,6 +1168,7 @@ $("btnVerify").onclick = async () => {
   if (!cle) return;
   $("verdictBox").innerHTML = `<div class="card"><div class="empty">Lecture de la blockchain…</div></div>`;
   try { await verifierCle(cle); } catch (e) { afficherErreurVerif(e); }
+  $("verdictBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
 };
 
 async function verifierFichier(f) {
@@ -1262,6 +1264,9 @@ async function routeur() {
   const m = location.hash.match(/^#\/v\/(.+)$/);
   if (!m) return;
   ouvrirOnglet("recr");
+  // Après un scan, le verdict passe au-dessus des formulaires : sur téléphone, il serait sinon hors écran
+  $("tab-recr").querySelector(".card").before($("verdictBox"));
+  window.scrollTo(0, 0);
   const cle = decodeURIComponent(m[1]);
   $("vKey").value = cle;
   $("verdictBox").innerHTML = `<div class="card"><div class="empty">Lecture de la blockchain…</div></div>`;
